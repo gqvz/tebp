@@ -1,0 +1,14 @@
+[Unit]
+Description=Reapply Nexmon CSI IOVAR 500 after boot (udp/5500 on wlan0)
+After=network-pre.target sys-subsystem-net-devices-wlan0.device
+Wants=sys-subsystem-net-devices-wlan0.device
+DefaultDependencies=no
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=-/etc/default/nexmon-csi-forward
+ExecStart=/usr/local/bin/nexmon-csi-reapply.sh
+
+[Install]
+WantedBy=multi-user.target

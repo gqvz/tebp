@@ -1,0 +1,8 @@
+{
+  "window_size": 32,
+  "hop": 8,
+  "classes": [
+    "notwaving",
+    "waving"
+  ]
+}

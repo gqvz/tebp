@@ -1,0 +1,13 @@
+[Unit]
+Description=Forward CSI UDP packets to laptop
+After=network.target nexmon-csi-reapply.service
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/default/nexmon-csi-forward
+ExecStart=/usr/bin/python3 /usr/local/bin/csi_forward.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
