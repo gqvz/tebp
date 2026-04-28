@@ -29,6 +29,7 @@ class SmoothedHARClassifier:
         self._window_size: int = int(bundle["window_size"])
         self._classes: List[str] = list(bundle["class_names"])
         self._smooth_alpha = smooth_alpha
+        self._n_sub: Optional[int] = None
         self._buffer: Deque[np.ndarray] = deque(maxlen=self._window_size * 4)
         self._ema_probs: Optional[np.ndarray] = None
 
@@ -40,13 +41,33 @@ class SmoothedHARClassifier:
     def classes(self) -> List[str]:
         return self._classes
 
+    @property
+    def smooth_alpha(self) -> float:
+        return self._smooth_alpha
+
+    @smooth_alpha.setter
+    def smooth_alpha(self, value: float) -> None:
+        self._smooth_alpha = float(value)
+
     def reset(self) -> None:
         self._buffer.clear()
+        self._n_sub = None
         self._ema_probs = None
 
     def push_amplitudes(self, amp: np.ndarray) -> None:
-        """Append one frame (n_sub,) amplitudes."""
-        self._buffer.append(np.asarray(amp, dtype=np.float64).ravel())
+        """Append one frame (n_sub,) amplitudes, truncating to a consistent width."""
+        arr = np.asarray(amp, dtype=np.float64).ravel()
+        if self._n_sub is None:
+            self._n_sub = arr.shape[0]
+        elif arr.shape[0] != self._n_sub:
+            width = min(self._n_sub, arr.shape[0])
+            if width != self._n_sub:
+                self._n_sub = width
+                self._buffer = deque(
+                    (f[:width] for f in self._buffer), maxlen=self._buffer.maxlen
+                )
+            arr = arr[:width]
+        self._buffer.append(arr)
 
     def predict(self) -> Tuple[str, float, np.ndarray]:
         """

@@ -8,8 +8,10 @@ from tebp.features.extract import FEATURE_DIM, compute_features
 def _synthetic_payload(n_sub: int = 64) -> bytes:
     import struct
 
+    # Matches nexmon_csi csi_udp_frame: kk1, rssi, fc, SrcMac[6], seqCnt, csiconf, chanspec, chip
     header = struct.pack("<H", MAGIC)
-    header += b"\x01\x02\x03\x04\x05\x06"  # mac
+    header += struct.pack("<bB", -1, 2)  # rssi, fc
+    header += b"\x01\x02\x03\x04\x05\x06"  # SrcMac
     header += struct.pack("<HHHH", 42, 0x0019, 0x1000, 0x0001)
     iq = np.zeros(n_sub * 2, dtype=np.int16)
     iq[0::2] = 1000
@@ -20,6 +22,7 @@ def _synthetic_payload(n_sub: int = 64) -> bytes:
 def test_parse_udp_payload_shape() -> None:
     pkt = parse_udp_payload(_synthetic_payload(64))
     assert pkt.csi_complex.shape == (64,)
+    assert pkt.mac == b"\x01\x02\x03\x04\x05\x06"
     assert pkt.frame_seq == 42
     assert pkt.core == 1
     assert pkt.spatial_stream == 3

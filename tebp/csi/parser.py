@@ -1,4 +1,4 @@
-"""Parse nexmon_csi UDP payload (BCM43455c0 int16 IQ, post-#256 header)."""
+"""Parse nexmon_csi UDP payload (BCM43455c0 int16 IQ)."""
 
 from __future__ import annotations
 
@@ -8,8 +8,7 @@ from dataclasses import dataclass
 import numpy as np
 
 MAGIC = 0x1111
-HEADER_SIZE = 16  # bytes before CSI IQ data
-VALID_SUBCOUNTS = (64, 128, 256)
+HEADER_SIZE = 18
 
 
 @dataclass(frozen=True)
@@ -30,21 +29,22 @@ class CSIPacket:
 
 
 def parse_udp_payload(data: bytes) -> CSIPacket:
-    """
-    Parse raw UDP payload from nexmon_csi.
+    """Parse a single nexmon_csi UDP datagram into a CSIPacket.
 
-    Layout: 2 magic (0x1111), 6 MAC, 2 seq, 2 core/ss, 2 chanspec, 2 chip,
-    then n_sub * 4 bytes interleaved int16 real, imag.
+    Layout (post PR #256): ``uint16 magic`` (0x1111), ``int8 rssi``,
+    ``uint8 fc``, ``uint8 SrcMac[6]``, ``uint16 seqCnt``, ``uint16 csiconf``
+    (core/NSS in low bits), ``uint16 chanspec``, ``uint16 chip``, then int16
+    I/Q pairs.
     """
     if len(data) < HEADER_SIZE + 8:
         raise ValueError(f"payload too short: {len(data)} bytes")
 
-    magic, = struct.unpack_from("<H", data, 0)
+    (magic,) = struct.unpack_from("<H", data, 0)
     if magic != MAGIC:
         raise ValueError(f"bad magic 0x{magic:04x}, expected 0x{MAGIC:04x}")
 
-    mac = data[2:8]
-    frame_seq, core_ss, chanspec, chip_version = struct.unpack_from("<HHHH", data, 8)
+    mac = data[4:10]
+    frame_seq, core_ss, chanspec, chip_version = struct.unpack_from("<HHHH", data, 10)
     core = core_ss & 0x7
     spatial_stream = (core_ss >> 3) & 0x7
 
@@ -52,15 +52,8 @@ def parse_udp_payload(data: bytes) -> CSIPacket:
     if len(iq_bytes) % 4 != 0:
         raise ValueError("CSI section length must be multiple of 4")
 
-    n_sub = len(iq_bytes) // 4
-    if n_sub not in VALID_SUBCOUNTS:
-        # Still parse; some captures may use nonstandard widths
-        pass
-
     raw = np.frombuffer(iq_bytes, dtype=np.int16).reshape(-1, 2)
-    real = raw[:, 0].astype(np.float64)
-    imag = raw[:, 1].astype(np.float64)
-    csi_complex = real + 1j * imag
+    csi_complex = raw[:, 0].astype(np.float64) + 1j * raw[:, 1].astype(np.float64)
 
     return CSIPacket(
         mac=mac,

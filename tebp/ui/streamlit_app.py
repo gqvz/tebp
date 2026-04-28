@@ -1,4 +1,4 @@
-"""Live HAR dashboard: UDP CSI → classifier → label + confidence + plot."""
+"""Live HAR dashboard: UDP CSI → classifier → label + confidence + plots."""
 
 from __future__ import annotations
 
@@ -12,6 +12,36 @@ import streamlit as st
 
 from tebp.ingest.udp import UDPCSIReceiver
 from tebp.models.inference import SmoothedHARClassifier
+
+
+def _metrics_from_amp_series(
+    amps: list[np.ndarray], max_frames: int = 512
+) -> dict[str, np.ndarray] | None:
+    """Per-frame scalars sensitive to motion / multipath (not just global mean level)."""
+    if len(amps) < 2:
+        return None
+    tail = amps[-max_frames:]
+    n = len(tail)
+    mean_a = np.empty(n)
+    std_a = np.empty(n)
+    rng_a = np.empty(n)
+    ptp_a = np.empty(n)
+    mad_adj = np.zeros(n)  # mean abs diff vs previous frame (same subcarrier alignment)
+    for i, a in enumerate(tail):
+        mean_a[i] = float(np.mean(a))
+        std_a[i] = float(np.std(a))
+        rng_a[i] = float(np.max(a) - np.min(a))
+        ptp_a[i] = float(np.percentile(a, 95) - np.percentile(a, 5))
+        if i > 0:
+            lo = min(tail[i].shape[0], tail[i - 1].shape[0])
+            mad_adj[i] = float(np.mean(np.abs(tail[i][:lo] - tail[i - 1][:lo])))
+    return {
+        "mean_amp": mean_a,
+        "spatial_std": std_a,
+        "adjacent_mad": mad_adj,
+        "min_max_range": rng_a,
+        "p95_p5_spread": ptp_a,
+    }
 
 
 def _udp_worker(
@@ -42,7 +72,7 @@ def _udp_worker(
 def main() -> None:
     st.set_page_config(page_title="tebp — WiFi CSI HAR", layout="wide")
     st.title("WiFi CSI activity recognition")
-    st.caption("Standing / walking / waving — Nexmon CSI UDP (port 5500)")
+    st.caption("Nexmon CSI UDP (port 5500)")
 
     with st.sidebar:
         st.header("Connection")
@@ -91,7 +121,7 @@ def main() -> None:
             st.session_state.har = SmoothedHARClassifier(mp, smooth_alpha=smooth)
             st.session_state._model_path = str(mp)
         elif st.session_state.har is not None:
-            st.session_state.har._smooth_alpha = smooth
+            st.session_state.har.smooth_alpha = smooth
     else:
         st.session_state.har = None
         st.warning(f"Model not found: `{model_path}`. Train with `python -m tebp.models.train`.")
@@ -133,14 +163,44 @@ def main() -> None:
 
     with col_b:
         hist = st.session_state.amp_history
-        if len(hist) >= 2:
-            mat = np.stack(hist[-512:], axis=0)
-            trace = np.mean(mat, axis=1)
-            st.subheader("Mean amplitude (last frames)")
-            st.line_chart(trace, height=320)
-            st.caption(f"Subcarriers: {mat.shape[1]} · frames in buffer: {len(hist)}")
-        else:
+        if len(hist) < 2:
             st.info("Waiting for CSI packets on UDP…")
+        else:
+            dfm = _metrics_from_amp_series(hist, max_frames=512)
+            assert dfm is not None
+            last = hist[-1]
+            st.caption(
+                f"Subcarriers: {last.shape[0]} · frames in buffer: {len(hist)} · "
+                "“Adjacent MAD” = mean |Δamp| vs previous CSI snapshot (motion-sensitive)."
+            )
+
+            znorm = st.checkbox("Z-score each trace (easier to compare shapes)", value=True)
+            plot_data: dict[str, np.ndarray] = {}
+            for c, arr in dfm.items():
+                s = np.asarray(arr, dtype=np.float64).copy()
+                if znorm:
+                    m, sd = float(np.mean(s)), float(np.std(s))
+                    s = (s - m) / (sd + 1e-9) if sd > 1e-12 else s * 0.0
+                plot_data[c] = s
+            st.subheader("CSI traces (last frames)")
+            st.line_chart(plot_data, height=260)
+
+            c1, c2, c3, c4, c5 = st.columns(5)
+            c1.metric("mean |amp|", f"{float(dfm['mean_amp'][-1]):.4f}")
+            c2.metric("spatial σ", f"{float(dfm['spatial_std'][-1]):.4f}")
+            c3.metric("adjacent MAD", f"{float(dfm['adjacent_mad'][-1]):.5f}")
+            c4.metric("max−min", f"{float(dfm['min_max_range'][-1]):.4f}")
+            c5.metric("p95−p5", f"{float(dfm['p95_p5_spread'][-1]):.4f}")
+
+            st.subheader("Latest amplitude vs subcarrier")
+            prof_n = min(256, last.shape[0])
+            if last.shape[0] > prof_n:
+                x = np.linspace(0, last.shape[0] - 1, prof_n)
+                xp = np.arange(last.shape[0])
+                prof = np.interp(x, xp, last.astype(np.float64))
+            else:
+                prof = last.astype(np.float64)
+            st.bar_chart({"|CSI|": prof.tolist()}, height=220)
 
     if st.session_state.listening:
         import time

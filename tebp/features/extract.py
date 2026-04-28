@@ -5,14 +5,8 @@ from __future__ import annotations
 import numpy as np
 from scipy.fft import rfft, rfftfreq
 
-from tebp.csi.parser import CSIPacket
-
 # Must match compute_features() length
 FEATURE_DIM = 12
-
-
-def amplitudes_from_packet(pkt: CSIPacket) -> np.ndarray:
-    return pkt.amplitudes
 
 
 def compute_features(
@@ -42,7 +36,7 @@ def compute_features(
         float(np.std(spatial_std)),
         float(np.std(mean_trace)),
         float(np.var(np.diff(mean_trace))),
-        float(np.ptp(mean_trace)),
+        float(np.max(mean_trace) - np.min(mean_trace)),
     ]
 
     # Resample mean trace for FFT-based features
@@ -67,10 +61,5 @@ def compute_features(
     feats.append(float(np.mean(last[last >= q3]) - np.mean(last[last <= q1]) + 1e-9))
 
     out = np.array(feats, dtype=np.float64)
-    out = np.nan_to_num(out, nan=0.0, posinf=0.0, neginf=0.0)
-    return out
-
-
-def feature_dim() -> int:
-    """Dimensionality of compute_features output (for tests)."""
-    return FEATURE_DIM
+    assert out.shape == (FEATURE_DIM,), f"expected {FEATURE_DIM} features, got {out.shape[0]}"
+    return np.nan_to_num(out, nan=0.0, posinf=0.0, neginf=0.0)

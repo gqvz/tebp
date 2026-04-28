@@ -1,0 +1,17 @@
+# Install: sudo cp scripts/systemd/nexmon-csi-forward.default /etc/default/nexmon-csi-forward
+# Sourced by /usr/local/bin/nexmon-csi-reapply.sh, nexmon-csi-setup.sh, and forwarder for CSI_* only.
+# IITR_WIFI @ 149 / 5745 MHz — Addr2 filter per nexmon_csi FAQ (makecsiparams -m).
+NEXMON_CSI_CHANNEL=149/80
+NEXMON_CSI_TX_MAC=34:5d:a8:25:05:0f
+NEXMON_CSI_JOIN_AP=1
+NEXMON_CSI_AP_SSID=tebp-csi-tx
+NEXMON_CSI_AP_PASS=tebp12345
+NEXMON_CSI_AP_BSSID=78:42:1c:6c:eb:e5
+NEXMON_CSI_PING_TARGET=192.168.4.1
+NEXMON_CSI_PING_INTERVAL=0.05
+CSI_FORWARD_DEST_IP=192.168.1.5
+CSI_FORWARD_DEST_PORT=5500
+# Use the laptop IPv4 on the SAME subnet as the Pi (not the default Internet route).
+# Example: ip -4 route get "$(getent ahosts rpi.local | awk '/STREAM/{print $1;exit}')"  →  src …
+# Uncomment after flashing ESP32_tx with SoftAP UDP traffic — firmware -m filter is unreliable on busy ch6.
+# CSI_FORWARD_ONLY_MAC=78:42:1c:6c:eb:e5
