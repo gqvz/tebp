@@ -1,22 +1,11 @@
-"""Receive nexmon_csi UDP datagrams on port 5500 (or custom)."""
-
 from __future__ import annotations
-
 import socket
 from typing import Callable, Iterator, Optional
-
 from tebp.csi.parser import CSIPacket, parse_udp_payload
 
-
 class UDPCSIReceiver:
-    """Blocking UDP receiver; yields parsed CSIPacket per datagram."""
 
-    def __init__(
-        self,
-        host: str = "0.0.0.0",
-        port: int = 5500,
-        timeout: Optional[float] = None,
-    ) -> None:
+    def __init__(self, host: str='0.0.0.0', port: int=5500, timeout: Optional[float]=None) -> None:
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self._sock.bind((host, port))
