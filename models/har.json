@@ -2,7 +2,7 @@
   "window_size": 32,
   "hop": 8,
   "classes": [
-    "not_waving",
+    "notwaving",
     "waving"
   ]
 }

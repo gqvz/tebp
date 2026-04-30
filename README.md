@@ -66,7 +66,7 @@ Fails if no packets, all-zero IQ, or magic mismatch.
 
 ## 4. Record training data
 
-Create class folders under `data/train/` and record one or more sessions per class:
+### a) Manual (one class per session)
 
 ```bash
 mkdir -p data/train/{waving,not_waving}
@@ -74,7 +74,20 @@ uv run python -m tebp.tools.record --duration 60 --output data/train/waving/sess
 uv run python -m tebp.tools.record --duration 60 --output data/train/not_waving/session01.npz
 ```
 
-Each `.npz` contains `amplitudes` `(n_frames, n_subcarriers)` and `timestamps`. Class names are inferred from the subdirectory names — name them whatever you want.
+Each `.npz` contains `amplitudes` `(n_frames, n_subcarriers)` and `timestamps`. Class names are inferred from the subdirectory names.
+
+### b) Camera-auto-labeled (standing / walking / waving)
+
+Use the laptop camera + MediaPipe Pose to label each CSI frame in real time, so you can mix activities in a single session and let the camera split them.
+
+```bash
+uv sync --extra camera
+uv run python -m tebp.tools.auto_record
+```
+
+A window opens showing the pose skeleton, the current label, and per-class CSI counts. Stand in front of the camera and switch between standing, walking, and waving; press `q` to stop. Each non-empty class is dumped to `data/train/<class>/auto_<timestamp>.npz` and is directly consumable by `tebp.models.train`.
+
+Frames where no person is detected (or pose confidence is below `--min-conf`) are dropped instead of being mislabeled.
 
 ## 5. Train the classifier
 

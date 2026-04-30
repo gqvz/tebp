@@ -20,9 +20,14 @@ dependencies = [
 dev = [
     "pytest>=7.4",
 ]
+camera = [
+    "opencv-python>=4.8",
+    "mediapipe>=0.10",
+]
 
 [project.scripts]
 tebp-record = "tebp.tools.record:main"
+tebp-auto-record = "tebp.tools.auto_record:main"
 tebp-train = "tebp.models.train:main"
 
 [tool.setuptools.packages.find]
